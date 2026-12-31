@@ -1,0 +1,145 @@
+import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=c44d8056';
+import { store, isDemo } from './data.js?v=c44d8056';
+const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
+let jobs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
+const shut = ['done', 'ended'], openJobs = () => jobs.filter(j => !shut.includes(j.stage));
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
+const nice = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+const stamp = d => new Date(d).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+let tt; const toast = m => { const t = $('#toast'); (dlg.open ? dlg : document.body).append(t); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500) };
+const guard = fn => async (...a) => { try { await fn(...a) } catch (e) { toast(e.message || 'Something went wrong. Try again.') } };
+const opts = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
+const page = () => { const h = location.hash.slice(1); return service(h) ? h : 'today' };
+
+function due(j) {
+  if (!j.due || shut.includes(j.stage)) return '';
+  const t = today(); return j.due < t ? `<span class="late">Overdue, ${nice(j.due)}</span>` : j.due === t ? '<span class="late">Due today</span>' : `Due ${nice(j.due)}`;
+}
+const row = (j, where) => { const s = service(j.service); return `<button class="job" data-job="${esc(j.id)}"><span><b>${esc(j.business || j.name || j.email)}</b>${esc(j.business ? j.name : '')}</span><span class="opt">${esc(option(s, j.option).name)}${where ? `<br><span class="small">${esc(stageName(s, j.stage))}</span>` : ''}</span><span class="due">${due(j)}</span><span class="go">Open</span></button>` };
+
+function login(msg = '') {
+  app.innerHTML = `<div class="login"><div class="l"><img src="img/logo.svg" alt="Little Upgrades"></div><div><form id="lf"><h1>Admin</h1>${isDemo ? '<p class="f">This is the preview, filled with sample clients. The real one will ask for your email and password here.</p><button class="btn">Open the dashboard</button>' : `<div class="f"><label for="le">Email</label><input id="le" type="email" autocomplete="username" required></div><div class="f"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required></div><button class="btn">Log in</button> <button class="link" type="button" id="fg" style="margin-left:14px">Forgot password?</button>`}<p class="warn" role="alert">${esc(msg)}</p></form></div></div>`;
+  $('#lf').onsubmit = async e => { e.preventDefault(); const b = $('#lf .btn'); b.disabled = true; try { await store.login($('#le')?.value, $('#lp')?.value); await load() } catch (x) { b.disabled = false; $('#lf .warn').textContent = x.message } };
+  if ($('#fg')) $('#fg').onclick = async () => { const w = $('#lf .warn'); if (!$('#le').value || !$('#le').checkValidity()) return w.textContent = 'Type your email above first.'; try { await store.forgot($('#le').value.trim()); w.textContent = 'Check your email for a link to choose a new password. It works once.' } catch (x) { w.textContent = x.message } };
+}
+function choosePassword() {
+  app.innerHTML = `<div class="login"><div class="l"><img src="img/logo.svg" alt="Little Upgrades"></div><div><form id="lf"><h1>Choose a password</h1><input type="text" autocomplete="username" hidden><div class="f"><label for="lp">New password</label><input id="lp" type="password" autocomplete="new-password" minlength="12" required><p class="small" style="margin-top:6px">At least 12 characters.</p></div><button class="btn">Save and open the dashboard</button><p class="warn" role="alert"></p></form></div></div>`;
+  $('#lf').onsubmit = async e => { e.preventDefault(); const b = $('#lf .btn'); b.disabled = true; try { await store.setPassword($('#lp').value); await store.user() ? await load() : login('Password saved, but this login isn’t an admin yet.') } catch (x) { b.disabled = false; $('#lf .warn').textContent = x.message } };
+}
+async function load() { [jobs, links] = await Promise.all([store.jobs(), store.links()]); draw() }
+
+function draw() {
+  const p = page(), s = service(p), count = id => openJobs().filter(j => j.service === id && j.stage !== 'live').length;
+  app.innerHTML = `<div class="shell"><nav class="side" aria-label="Pages"><img src="img/logo-dark.svg" alt="Little Upgrades"><a href="#today"${s ? '' : ' aria-current="page"'}>Today</a>${SERVICES.map(x => `<a href="#${x.id}"${x.id === p ? ' aria-current="page"' : ''}>${x.name}<span class="n">${count(x.id) || ''}</span></a>`).join('')}<button class="link" id="out">Log out</button></nav><div>${isDemo ? '<div class="demo"><span>Preview with sample clients. Nothing here is emailed.</span><button class="link" id="reset">Reset the sample</button></div>' : ''}<main></main></div></div>`;
+  $('#out').onclick = guard(async () => { await store.logout(); login() });
+  if (isDemo) $('#reset').onclick = guard(async () => { store.reset(); draft = null; await load(); toast('Sample data reset') });
+  $('.side [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
+  s ? drawService(s) : drawToday();
+}
+function drawToday() {
+  const o = openJobs(), t = today(), wk = new Date(); wk.setDate(wk.getDate() + 7);
+  const pay = o.filter(j => j.stage === 'pay'), monthly = jobs.filter(j => j.stage === 'live').reduce((n, j) => n + (option(service(j.service), j.option).month || 0), 0);
+  $('main').innerHTML = `<header class="head" style="background:var(--y)"><h1>${new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><button class="btn" data-new="">Add a job</button></header><div class="main"><div class="sum"><p><b>${o.filter(j => j.stage !== 'live').length}</b>jobs on the go</p><p><b>${o.filter(j => j.due && j.due <= t).length}</b>due or overdue</p><p><b>${money(pay.reduce((n, j) => n + firstBill(option(service(j.service), j.option)), 0))}</b>waiting to be paid</p><p><b>${money(monthly)}</b>coming in each month</p></div><div class="f"><label for="find">Find a client</label><input id="find" type="search" value="${esc(find)}" placeholder="Name, business or email"></div><div id="lists"></div></div>`;
+  const lists = () => {
+    const q = find.trim().toLowerCase();
+    const g = (h, l, none) => `<section class="grp"><h2>${h}<span>${l.length}</span></h2>${l.map(j => row(j, 1)).join('') || `<p class="empty">${none}</p>`}</section>`;
+    if (q) return $('#lists').innerHTML = g('Matching jobs', jobs.filter(j => [j.name, j.business, j.email].join(' ').toLowerCase().includes(q)), 'No clients match that.');
+    const byDue = l => l.sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+    $('#lists').innerHTML = g('Needs you first', byDue(o.filter(j => j.stage === 'new' || (j.due && j.due <= t))), 'You’re all caught up.') + g('Coming up', byDue(o.filter(j => j.stage !== 'new' && j.due > t)), 'Nothing with a due date.');
+  };
+  $('#find').oninput = e => { find = e.target.value; lists() }; lists();
+}
+function drawService(s) {
+  $('main').innerHTML = `<header class="head" style="background:${s.colour}"><div><h1>${s.name}</h1><p>${s.options.length < 3 ? s.options.map(o => s.options.length > 1 ? `${o.name}: ${priceText(o)}` : priceText(o)).join('<br>') : `From ${money(Math.min(...s.options.map(firstBill)))}`}</p></div><button class="btn" data-new="${s.id}">Add a job</button></header><div class="main"><div class="tabs" role="tablist"><button role="tab" data-tab="jobs" aria-selected="${tab === 'jobs'}">Jobs</button><button role="tab" data-tab="emails" aria-selected="${tab === 'emails'}">Emails</button></div><div id="body"></div></div>`;
+  if (tab === 'emails') return drawMail(s);
+  const mine = jobs.filter(j => j.service === s.id);
+  $('#body').innerHTML = mine.length ? stagesOf(s).map(k => { const l = mine.filter(j => j.stage === k); return l.length ? `<section class="grp"><h2>${stageName(s, k)}<span>${l.length}</span></h2>${l.map(j => row(j)).join('')}</section>` : '' }).join('') : '<p class="empty">No jobs yet. Add one, or send a sign-up email and the job is added for you.</p>';
+}
+
+function drawMail(s) {
+  if (draft?.service !== s.id) draft = { service: s.id, tpl: 'signup', option: s.options[0].id, email: '', name: '', business: '', link: '', number: '', date: '', note: '', move: true };
+  const d = draft, list = emailsFor(s.id), t = list.find(e => e.id === d.tpl) || list[0], job = jobs.find(j => j.id === d.job);
+  const need = t.need || [], pay = t.id === 'signup';
+  if (pay && !d.link) d.link = links[d.option] || '';
+  $('#body').innerHTML = `<div class="mail"><form id="mf"><div class="f"><label for="tpl">Which email?</label><select id="tpl">${opts(list.map(e => [e.id, e.name]), t.id)}</select></div>
+<div class="f"><label for="email">Client’s email</label><input id="email" type="email" required value="${esc(d.email)}" autocomplete="off"></div>
+<div class="two"><div class="f"><label for="name">First name</label><input id="name" value="${esc(d.name)}" autocomplete="off"></div><div class="f"><label for="business">Business</label><input id="business" value="${esc(d.business)}" autocomplete="off"></div></div>
+${s.options.length > 1 ? `<div class="f"><label for="option">What they’re getting</label><select id="option">${opts(s.options.map(o => [o.id, `${o.name}, ${priceText(o)}`]), d.option)}</select></div>` : ''}
+${need.includes('link') ? `<div class="f"><label for="link">${pay ? 'Payment link' : 'Link to the files'}</label><input id="link" type="url" value="${esc(d.link)}" placeholder="https://"></div>` : ''}
+${need.includes('number') ? `<div class="f"><label for="number">Their 1300 number</label><input id="number" type="tel" value="${esc(d.number)}"></div>` : ''}
+${need.includes('date') ? `<div class="f"><label for="date">Last day of service</label><input id="date" value="${esc(d.date)}" placeholder="31 January 2027"></div>` : ''}
+<div class="f"><label for="note">Personal message (optional)</label><textarea id="note" rows="3">${esc(d.note)}</textarea></div>
+${t.next ? `<label class="ck"><input type="checkbox" id="move"${d.move ? ' checked' : ''}><span>${job ? 'Move the job to' : 'Save as a job in'} “${esc(stageName(s, nextStage(s, t, d.option)))}”</span></label>` : ''}
+<button class="btn" type="submit"></button><p class="warn" id="why"></p></form><div><p class="subj" id="subj"></p><iframe id="pv" title="Email preview" sandbox=""></iframe></div></div>
+<details><summary>Saved payment links</summary><p class="small">Saved links fill themselves in on the sign-up email.</p><div class="links">${s.options.map(o => `<div><label for="pl-${o.id}">${esc(o.name)}</label><input id="pl-${o.id}" data-pl="${o.id}" type="url" value="${esc(links[o.id] || '')}" placeholder="https://buy.stripe.com/…"></div>`).join('')}</div></details>`;
+  const show = () => {
+    const m = buildEmail(t.id, d, logo); $('#subj').textContent = 'Subject: ' + m.subject; $('#pv').srcdoc = m.html;
+    const bad = !/^\S+@\S+\.\S+$/.test(d.email.trim()), w = { link: pay ? 'Add a payment link that starts with https://' : 'Add a link to the files that starts with https://', number: 'Add their 1300 number', date: 'Add the last day of service' };
+    $('#mf .btn').textContent = bad ? 'Send' : `Send to ${d.email.trim()}`; $('#mf .btn').disabled = bad || m.missing.length > 0;
+    $('#why').textContent = bad ? (d.email ? 'That email address doesn’t look finished' : '') : m.missing.map(k => w[k]).join('. '); return m;
+  };
+  let wait; $('#mf').oninput = e => {
+    const i = e.target.id, v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    if (i === 'tpl') { d.tpl = v; d.link = ''; return drawMail(s) }
+    if (i === 'option') { d.option = v; if (pay) d.link = ''; return drawMail(s) }
+    d[i] = v; clearTimeout(wait); wait = setTimeout(show, 200);
+  };
+  $('#mf').onsubmit = async e => {
+    e.preventDefault(); clearTimeout(wait); const m = show(), b = $('#mf .btn'); if (b.disabled) return; b.disabled = true; b.textContent = 'Sending…';
+    try {
+      const to = d.email.trim(); let j = job;
+      if (!j && t.next && d.move) j = await store.saveJob({ service: s.id, option: d.option, stage: 'new', name: d.name.trim(), business: d.business.trim(), email: to, phone: '', due: null, done: [], rounds: 0, notes: '' });
+      const out = buildEmail(t.id, d); // same words as the preview, with the logo from the website
+      const r = await store.send({ template: t.id, email: to, subject: out.subject, html: out.html, text: out.text, job_id: j?.id || null });
+      if (j && t.next && d.move) await store.saveJob({ ...j, stage: nextStage(s, t, j.option) });
+      draft = null; tab = 'jobs'; await load(); toast(r?.sample ? 'Sample only: no email was sent' : `Sent to ${to}`);
+    } catch (x) { jobs = await store.jobs().catch(() => jobs); show(); toast(x.message) }
+  };
+  document.querySelectorAll('[data-pl]').forEach(i => i.onchange = guard(async () => { const v = i.value.trim(), u = v ? safeLink(v) : ''; if (v && !u) return toast('Payment links start with https://'); await store.saveLink(i.dataset.pl, u); links = await store.links(); if (pay && d.option === i.dataset.pl) { d.link = u; $('#link').value = u; show() } toast(u ? 'Link saved' : 'Link removed') }));
+  show();
+}
+const nextStage = (s, t, o) => t.next === 'done' && option(s, o).month ? 'live' : t.next;
+
+async function openJob(j) {
+  const isNew = !j.id, s = service(j.service), sent = isNew ? [] : await store.emails(j.id);
+  dlg.innerHTML = `<header style="background:${s.colour}"><h2 id="dh">${isNew ? 'Add a job' : esc(j.business || j.name || j.email)}</h2><button class="btn alt" id="x" type="button">Close</button></header><form class="b" id="jf"><div class="cols"><div>
+${isNew ? `<div class="f"><label for="j-service">Service</label><select id="j-service">${opts(SERVICES.map(x => [x.id, x.name]), s.id)}</select></div>` : ''}
+<div class="f"><label for="j-option">What they’re getting</label><select id="j-option">${opts(s.options.map(o => [o.id, `${o.name}, ${priceText(o)}`]), j.option)}</select></div>
+<div class="two"><div class="f"><label for="j-stage">Stage</label><select id="j-stage">${opts(stagesOf(s).map(k => [k, stageName(s, k)]), j.stage)}</select></div><div class="f"><label for="j-due">Due</label><input id="j-due" type="date" value="${esc(j.due || '')}"></div></div>
+<div class="f"><label for="j-business">Business</label><input id="j-business" value="${esc(j.business)}"></div>
+<div class="f"><label for="j-name">First name</label><input id="j-name" value="${esc(j.name)}"></div>
+<div class="f"><label for="j-email">Email</label><input id="j-email" type="email" required value="${esc(j.email)}"></div>
+<div class="f"><label for="j-phone">Phone</label><input id="j-phone" type="tel" value="${esc(j.phone)}"></div></div><div>
+<p class="lab">Steps</p><ul class="steps">${s.steps.map((x, i) => `<li><label class="ck"><input type="checkbox" data-step="${i}"${(j.done || []).includes(i) ? ' checked' : ''}><span>${x}</span></label></li>`).join('')}</ul>
+${s.id === 'receptionist' ? '' : `<div class="f"><label for="j-rounds">Rounds of changes used</label><select id="j-rounds">${opts([0, 1, 2, 3, 4, 5, 6].map(n => [String(n), n > 2 ? `${n} (${money((n - 2) * 50)} extra to bill)` : `${n} of 2 included`]), String(j.rounds || 0))}</select></div>`}
+<div class="f"><label for="j-notes">Notes</label><textarea id="j-notes" rows="4">${esc(j.notes)}</textarea></div>
+${isNew ? '' : `<p class="lab">Emails sent</p>${sent.length ? `<ul class="log">${sent.map(e => `<li><b>${esc(e.subject)}</b><br>${stamp(e.sent_at)}</li>`).join('')}</ul>` : '<p class="small">None yet.</p>'}`}</div></div>
+<div class="acts" style="margin-top:22px"><button class="btn">Save</button>${isNew ? '' : '<button class="btn alt" type="button" id="mailit">Save and email client</button><button class="link" type="button" id="del">Delete job</button>'}</div></form>`;
+  const read = () => ({ ...j, ...Object.fromEntries(['option', 'stage', 'business', 'name', 'email', 'phone', 'notes'].map(k => [k, $('#j-' + k).value.trim()])), due: $('#j-due').value || null, rounds: Number($('#j-rounds')?.value || 0), done: [...dlg.querySelectorAll('[data-step]:checked')].map(i => Number(i.dataset.step)) });
+  $('#x').onclick = () => dlg.close();
+  if (isNew) $('#j-service').onchange = e => { const n = service(e.target.value); openJob({ ...read(), service: n.id, option: n.options[0].id, stage: 'new', done: [] }) };
+  $('#jf').onsubmit = guard(async e => { e.preventDefault(); const n = read(); await store.saveJob(n); dlg.close(); await load(); toast('Saved') });
+  if (!isNew) {
+    $('#mailit').onclick = guard(async () => {
+      if (!$('#jf').reportValidity()) return; const n = await store.saveJob(read()); dlg.close();
+      const tpl = { new: 'signup', pay: 'details', doing: s.id === 'receptionist' ? 'live' : 'check', check: 'final', live: s.id === 'promotional' ? 'monthly' : 'cancel' }[n.stage] || emailsFor(s.id)[0].id;
+      draft = { service: s.id, tpl, option: n.option, email: n.email, name: n.name, business: n.business, link: '', number: '', date: '', note: '', move: true, job: n.id }; tab = 'emails'; await store.jobs().then(x => jobs = x);
+      if (page() === s.id) draw(); else { keepDraft = true; location.hash = s.id }
+    });
+    let sure; $('#del').onclick = guard(async e => { if (!sure) { sure = 1; e.target.textContent = 'Delete for good? Click again'; return } await store.removeJob(j.id); dlg.close(); await load(); toast('Job deleted') });
+  }
+  if (!dlg.open) dlg.showModal();
+}
+let keepDraft = false;
+document.addEventListener('click', guard(async e => {
+  const b = e.target.closest('[data-job],[data-new],[data-tab]'); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; draw(); $(`[data-tab=${tab}]`).focus() }
+  else if (b.dataset.job) await openJob(jobs.find(j => j.id === b.dataset.job));
+  else { const s = service(b.dataset.new) || SERVICES[0]; await openJob({ service: s.id, option: s.options[0].id, stage: 'new', business: '', name: '', email: '', phone: '', notes: '', due: null, done: [], rounds: 0 }) }
+}));
+addEventListener('hashchange', () => { if (!$('.shell')) return; if (!keepDraft) { tab = 'jobs'; draft = null } keepDraft = false; draw(); scrollTo(0, 0) });
+// The preview can't load pictures from the web, so it uses the logo stored with the dashboard.
+try { const b = await (await fetch('img/logo.png')).blob(); logo = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b) }) } catch { }
+const arrived = store.arrived;
+if (arrived) history.replaceState(null, '', location.pathname);
+try { arrived === 'set' && await store.session() ? choosePassword() : arrived === 'expired' ? login('That link has expired or was already used. Type your email and press Forgot password for a new one.') : await store.user() ? await load() : login() } catch (e) { login(e.message) }
