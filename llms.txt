@@ -13,17 +13,17 @@
 
 ## Past work
 
-Dulce Nieve (dessert cart), Dom's Providores (food supplier), Nearness (phone service for older Australians), Nearness Alert System, Still Here (a true story told as a website) and Snatch & Dash (a mobile game). Some are family businesses and some are our own projects.
+Dulce Nieve (dessert cart), Dom's Providores (food supplier), Nearness (phone service for older Australians, including the AI receptionist on its 1300 number), Nearness Alert System, Still Here (a true story told as a website) and Snatch & Dash (a mobile game). Some are family businesses and some are our own projects.
 
 ## Pages
 
-- [Home](https://www.littleupgrades.com.au/): services, prices, common questions and quote form
+- [Home](https://www.littleupgrades.com.au/): services, prices, common questions and contact form
 - [Our work](https://www.littleupgrades.com.au/our-work.html): examples for each business
 - [About](https://www.littleupgrades.com.au/about.html): who we are
 
 ## Prices
 
-Starting prices in Australian dollars, with no GST to add. Bigger jobs are quoted before work starts.
+Starting prices in Australian dollars, with no GST to add. For bigger jobs, the cost is agreed before work starts.
 
 - 24/7 receptionist: $399 set-up, then $199 a month with 200 minutes of calls, then 60c a minute
 - Explainer video: $349 up to 30 seconds, $599 up to 60 seconds
