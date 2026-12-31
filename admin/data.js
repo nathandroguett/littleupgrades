@@ -27,6 +27,9 @@ async function live() {
       if (error) { let m; try { m = (await error.context.json()).error } catch { } throw new Error(m || 'The email didn’t send. Check your connection and try again.') }
       return data;
     },
+    async enquiries() { return ok(await db.from('enquiries').select('*').order('created_at', { ascending: false }).limit(500)) },
+    async saveEnquiry(e) { ok(await db.from('enquiries').update({ status: e.status, notes: e.notes }).eq('id', e.id)) },
+    async addJobs(list) { ok(await db.from('jobs').insert(list)) },
     async links() { return Object.fromEntries(ok(await db.from('payment_links').select('*')).map(r => [r.option_id, r.url])) },
     async saveLink(option_id, url) { ok(url ? await db.from('payment_links').upsert({ option_id, url }) : await db.from('payment_links').delete().eq('option_id', option_id)) },
   };

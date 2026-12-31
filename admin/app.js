@@ -1,7 +1,7 @@
-import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=c44d8056';
-import { store, isDemo } from './data.js?v=c44d8056';
+import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=a9afd211';
+import { store, isDemo } from './data.js?v=a9afd211';
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
-let jobs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
+let jobs = [], enqs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
 const shut = ['done', 'ended'], openJobs = () => jobs.filter(j => !shut.includes(j.stage));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 const nice = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -9,7 +9,7 @@ const stamp = d => new Date(d).toLocaleString('en-AU', { day: 'numeric', month: 
 let tt; const toast = m => { const t = $('#toast'); (dlg.open ? dlg : document.body).append(t); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500) };
 const guard = fn => async (...a) => { try { await fn(...a) } catch (e) { toast(e.message || 'Something went wrong. Try again.') } };
 const opts = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
-const page = () => { const h = location.hash.slice(1); return service(h) ? h : 'today' };
+const page = () => { const h = location.hash.slice(1); return h === 'triage' || service(h) ? h : 'today' };
 
 function due(j) {
   if (!j.due || shut.includes(j.stage)) return '';
@@ -26,20 +26,20 @@ function choosePassword() {
   app.innerHTML = `<div class="login"><div class="l"><img src="img/logo.svg" alt="Little Upgrades"></div><div><form id="lf"><h1>Choose a password</h1><input type="text" autocomplete="username" hidden><div class="f"><label for="lp">New password</label><input id="lp" type="password" autocomplete="new-password" minlength="12" required><p class="small" style="margin-top:6px">At least 12 characters.</p></div><button class="btn">Save and open the dashboard</button><p class="warn" role="alert"></p></form></div></div>`;
   $('#lf').onsubmit = async e => { e.preventDefault(); const b = $('#lf .btn'); b.disabled = true; try { await store.setPassword($('#lp').value); await store.user() ? await load() : login('Password saved, but this login isn’t an admin yet.') } catch (x) { b.disabled = false; $('#lf .warn').textContent = x.message } };
 }
-async function load() { [jobs, links] = await Promise.all([store.jobs(), store.links()]); draw() }
+async function load() { [jobs, links, enqs] = await Promise.all([store.jobs(), store.links(), store.enquiries()]); draw() }
 
 function draw() {
   const p = page(), s = service(p), count = id => openJobs().filter(j => j.service === id && j.stage !== 'live').length;
-  app.innerHTML = `<div class="shell"><nav class="side" aria-label="Pages"><img src="img/logo-dark.svg" alt="Little Upgrades"><a href="#today"${s ? '' : ' aria-current="page"'}>Today</a>${SERVICES.map(x => `<a href="#${x.id}"${x.id === p ? ' aria-current="page"' : ''}>${x.name}<span class="n">${count(x.id) || ''}</span></a>`).join('')}<button class="link" id="out">Log out</button></nav><div>${isDemo ? '<div class="demo"><span>Preview with sample clients. Nothing here is emailed.</span><button class="link" id="reset">Reset the sample</button></div>' : ''}<main></main></div></div>`;
+  app.innerHTML = `<div class="shell"><nav class="side" aria-label="Pages"><img src="img/logo-dark.svg" alt="Little Upgrades"><a href="#today"${p === 'today' ? ' aria-current="page"' : ''}>Today</a><a href="#triage"${p === 'triage' ? ' aria-current="page"' : ''}>Triage<span class="n">${enqs.filter(e => e.status === 'new').length || ''}</span></a>${SERVICES.map(x => `<a href="#${x.id}"${x.id === p ? ' aria-current="page"' : ''}>${x.name}<span class="n">${count(x.id) || ''}</span></a>`).join('')}<button class="link" id="out">Log out</button></nav><div>${isDemo ? '<div class="demo"><span>Preview with sample clients. Nothing here is emailed.</span><button class="link" id="reset">Reset the sample</button></div>' : ''}<main></main></div></div>`;
   $('#out').onclick = guard(async () => { await store.logout(); login() });
   if (isDemo) $('#reset').onclick = guard(async () => { store.reset(); draft = null; await load(); toast('Sample data reset') });
   $('.side [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
-  s ? drawService(s) : drawToday();
+  s ? drawService(s) : p === 'triage' ? drawTriage() : drawToday();
 }
 function drawToday() {
   const o = openJobs(), t = today(), wk = new Date(); wk.setDate(wk.getDate() + 7);
   const pay = o.filter(j => j.stage === 'pay'), monthly = jobs.filter(j => j.stage === 'live').reduce((n, j) => n + (option(service(j.service), j.option).month || 0), 0);
-  $('main').innerHTML = `<header class="head" style="background:var(--y)"><h1>${new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><button class="btn" data-new="">Add a job</button></header><div class="main"><div class="sum"><p><b>${o.filter(j => j.stage !== 'live').length}</b>jobs on the go</p><p><b>${o.filter(j => j.due && j.due <= t).length}</b>due or overdue</p><p><b>${money(pay.reduce((n, j) => n + firstBill(option(service(j.service), j.option)), 0))}</b>waiting to be paid</p><p><b>${money(monthly)}</b>coming in each month</p></div><div class="f"><label for="find">Find a client</label><input id="find" type="search" value="${esc(find)}" placeholder="Name, business or email"></div><div id="lists"></div></div>`;
+  $('main').innerHTML = `<header class="head" style="background:var(--y)"><h1>${new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><button class="btn" data-new="">Add a job</button></header><div class="main"><div class="sum"><p><b>${enqs.filter(e => e.status === 'new').length}</b><a href="#triage">new enquiries</a></p><p><b>${o.filter(j => j.stage !== 'live').length}</b>jobs on the go</p><p><b>${o.filter(j => j.due && j.due <= t).length}</b>due or overdue</p><p><b>${money(pay.reduce((n, j) => n + firstBill(option(service(j.service), j.option)), 0))}</b>waiting to be paid</p><p><b>${money(monthly)}</b>coming in each month</p></div><div class="f"><label for="find">Find a client</label><input id="find" type="search" value="${esc(find)}" placeholder="Name, business or email"></div><div id="lists"></div></div>`;
   const lists = () => {
     const q = find.trim().toLowerCase();
     const g = (h, l, none) => `<section class="grp"><h2>${h}<span>${l.length}</span></h2>${l.map(j => row(j, 1)).join('') || `<p class="empty">${none}</p>`}</section>`;
@@ -48,6 +48,33 @@ function drawToday() {
     $('#lists').innerHTML = g('Needs you first', byDue(o.filter(j => j.stage === 'new' || (j.due && j.due <= t))), 'You’re all caught up.') + g('Coming up', byDue(o.filter(j => j.stage !== 'new' && j.due > t)), 'Nothing with a due date.');
   };
   $('#find').oninput = e => { find = e.target.value; lists() }; lists();
+}
+function drawTriage() {
+  const g = (h, k, none) => { const l = enqs.filter(e => k.includes(e.status)); return `<section class="grp"><h2>${h}<span>${l.length}</span></h2>${l.map(e => `<button class="job" data-enq="${esc(e.id)}"><span><b>${esc(e.business || e.name)}</b>${esc(e.business ? e.name : '')}</span><span class="opt">${esc(e.services.map(x => service(x)?.name).filter(Boolean).join(', ') || 'No service picked')}</span><span class="due">${e.source === 'phone' ? 'Phone call' : 'Website'}, ${stamp(e.created_at)}</span><span class="go">Open</span></button>`).join('') || `<p class="empty">${none}</p>`}</section>` };
+  $('main').innerHTML = `<header class="head" style="background:var(--o)"><div><h1>Triage</h1><p>New enquiries land here. Contact them, then add them to the services they want.</p></div></header><div class="main">${g('To contact', ['new'], 'No new enquiries.')}${g('Contacted, waiting to hear', ['contacted'], 'Nobody waiting.')}<details><summary>Sorted</summary>${g('Added to a service', ['added'], 'None yet.')}${g('Not going ahead', ['closed'], 'None.')}</details></div>`;
+}
+function openEnq(e) {
+  const tel = e.phone.replace(/[^\d+]/g, '');
+  dlg.innerHTML = `<header style="background:var(--o)"><h2 id="dh">${esc(e.business || e.name)}</h2><button class="btn alt" id="x" type="button">Close</button></header><div class="b"><div class="cols"><div>
+<p class="lab">${esc(e.name)}</p>${e.email ? `<p><a href="mailto:${esc(encodeURIComponent(e.email).replace('%40', '@'))}">${esc(e.email)}</a></p>` : ''}${tel ? `<p><a href="tel:${esc(tel)}">${esc(e.phone)}</a></p>` : '<p class="small">No phone number given.</p>'}<p class="small" style="margin:6px 0 16px">${e.source === 'phone' ? 'Rang' : 'Sent from the website'} ${stamp(e.created_at)}</p>
+<p class="lab">What they said</p><p style="white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:18px">${esc(e.message || 'No message.')}</p>
+<div class="f"><label for="q-notes">Your notes</label><textarea id="q-notes" rows="4">${esc(e.notes)}</textarea></div></div><div>
+<p class="lab">Add them to</p><ul class="steps">${SERVICES.map(s => `<li><label class="ck"><input type="checkbox" data-svc="${s.id}"${e.services.includes(s.id) ? ' checked' : ''}><span style="text-decoration:none;color:inherit">${s.name}</span></label>${s.options.length > 1 ? `<select data-opt="${s.id}" aria-label="${s.name} option" style="margin-bottom:10px"${e.services.includes(s.id) ? '' : ' hidden'}>${opts(s.options.map(o => [o.id, `${o.name}, ${priceText(o)}`]))}</select>` : ''}</li>`).join('')}</ul></div></div>
+<div class="acts" style="margin-top:22px"><button class="btn" id="q-add"></button>${e.status === 'contacted' ? '<button class="btn alt" id="q-new">Save notes</button>' : '<button class="btn alt" id="q-con">Mark as contacted</button>'}${e.status === 'closed' ? '' : '<button class="link" id="q-no">Not going ahead</button>'}</div></div>`;
+  const picked = () => [...dlg.querySelectorAll('[data-svc]:checked')].map(i => i.dataset.svc);
+  const label = () => { const n = picked().length, b = $('#q-add'); b.textContent = n > 1 ? `Add to ${n} services` : n ? `Add to ${service(picked()[0]).name}` : 'Add to a service'; b.disabled = !n };
+  dlg.querySelectorAll('[data-svc]').forEach(i => i.onchange = () => { const o = dlg.querySelector(`[data-opt="${i.dataset.svc}"]`); if (o) o.hidden = !i.checked; label() }); label();
+  const save = async (status, msg) => { await store.saveEnquiry({ ...e, status, notes: $('#q-notes').value.trim() }); dlg.close(); await load(); toast(msg) };
+  $('#x').onclick = () => dlg.close();
+  if ($('#q-con')) $('#q-con').onclick = guard(() => save('contacted', 'Marked as contacted'));
+  if ($('#q-new')) $('#q-new').onclick = guard(() => save('contacted', 'Notes saved'));
+  if ($('#q-no')) $('#q-no').onclick = guard(() => save('closed', 'Moved to Not going ahead'));
+  $('#q-add').onclick = guard(async () => {
+    const b = $('#q-add'), list = picked(), notes = [e.message, $('#q-notes').value.trim()].filter(Boolean).join('\n\n').slice(0, 5000); b.disabled = true;
+    try { await store.addJobs(list.map(id => ({ service: id, option: dlg.querySelector(`[data-opt="${id}"]`)?.value || service(id).options[0].id, stage: 'new', name: e.name, business: e.business, email: e.email, phone: e.phone, notes, due: null, done: [], rounds: 0 }))) } catch (x) { b.disabled = false; throw x }
+    await save('added', `Added to ${list.map(id => service(id).name).join(' and ')}`);
+  });
+  dlg.showModal();
 }
 function drawService(s) {
   $('main').innerHTML = `<header class="head" style="background:${s.colour}"><div><h1>${s.name}</h1><p>${s.options.length < 3 ? s.options.map(o => s.options.length > 1 ? `${o.name}: ${priceText(o)}` : priceText(o)).join('<br>') : `From ${money(Math.min(...s.options.map(firstBill)))}`}</p></div><button class="btn" data-new="${s.id}">Add a job</button></header><div class="main"><div class="tabs" role="tablist"><button role="tab" data-tab="jobs" aria-selected="${tab === 'jobs'}">Jobs</button><button role="tab" data-tab="emails" aria-selected="${tab === 'emails'}">Emails</button></div><div id="body"></div></div>`;
@@ -108,7 +135,7 @@ ${isNew ? `<div class="f"><label for="j-service">Service</label><select id="j-se
 <div class="two"><div class="f"><label for="j-stage">Stage</label><select id="j-stage">${opts(stagesOf(s).map(k => [k, stageName(s, k)]), j.stage)}</select></div><div class="f"><label for="j-due">Due</label><input id="j-due" type="date" value="${esc(j.due || '')}"></div></div>
 <div class="f"><label for="j-business">Business</label><input id="j-business" value="${esc(j.business)}"></div>
 <div class="f"><label for="j-name">First name</label><input id="j-name" value="${esc(j.name)}"></div>
-<div class="f"><label for="j-email">Email</label><input id="j-email" type="email" required value="${esc(j.email)}"></div>
+<div class="f"><label for="j-email">Email</label><input id="j-email" type="email" value="${esc(j.email)}"></div>
 <div class="f"><label for="j-phone">Phone</label><input id="j-phone" type="tel" value="${esc(j.phone)}"></div></div><div>
 <p class="lab">Steps</p><ul class="steps">${s.steps.map((x, i) => `<li><label class="ck"><input type="checkbox" data-step="${i}"${(j.done || []).includes(i) ? ' checked' : ''}><span>${x}</span></label></li>`).join('')}</ul>
 ${s.id === 'receptionist' ? '' : `<div class="f"><label for="j-rounds">Rounds of changes used</label><select id="j-rounds">${opts([0, 1, 2, 3, 4, 5, 6].map(n => [String(n), n > 2 ? `${n} (${money((n - 2) * 50)} extra to bill)` : `${n} of 2 included`]), String(j.rounds || 0))}</select></div>`}
@@ -118,10 +145,10 @@ ${isNew ? '' : `<p class="lab">Emails sent</p>${sent.length ? `<ul class="log">$
   const read = () => ({ ...j, ...Object.fromEntries(['option', 'stage', 'business', 'name', 'email', 'phone', 'notes'].map(k => [k, $('#j-' + k).value.trim()])), due: $('#j-due').value || null, rounds: Number($('#j-rounds')?.value || 0), done: [...dlg.querySelectorAll('[data-step]:checked')].map(i => Number(i.dataset.step)) });
   $('#x').onclick = () => dlg.close();
   if (isNew) $('#j-service').onchange = e => { const n = service(e.target.value); openJob({ ...read(), service: n.id, option: n.options[0].id, stage: 'new', done: [] }) };
-  $('#jf').onsubmit = guard(async e => { e.preventDefault(); const n = read(); await store.saveJob(n); dlg.close(); await load(); toast('Saved') });
+  $('#jf').onsubmit = guard(async e => { e.preventDefault(); const n = read(); if (!n.name && !n.business && !n.email) return toast('Add a name, business or email'); await store.saveJob(n); dlg.close(); await load(); toast('Saved') });
   if (!isNew) {
     $('#mailit').onclick = guard(async () => {
-      if (!$('#jf').reportValidity()) return; const n = await store.saveJob(read()); dlg.close();
+      if (!$('#jf').reportValidity()) return; if (!$('#j-email').value.trim()) return toast('Add their email first'); const n = await store.saveJob(read()); dlg.close();
       const tpl = { new: 'signup', pay: 'details', doing: s.id === 'receptionist' ? 'live' : 'check', check: 'final', live: s.id === 'promotional' ? 'monthly' : 'cancel' }[n.stage] || emailsFor(s.id)[0].id;
       draft = { service: s.id, tpl, option: n.option, email: n.email, name: n.name, business: n.business, link: '', number: '', date: '', note: '', move: true, job: n.id }; tab = 'emails'; await store.jobs().then(x => jobs = x);
       if (page() === s.id) draw(); else { keepDraft = true; location.hash = s.id }
@@ -132,12 +159,15 @@ ${isNew ? '' : `<p class="lab">Emails sent</p>${sent.length ? `<ul class="log">$
 }
 let keepDraft = false;
 document.addEventListener('click', guard(async e => {
-  const b = e.target.closest('[data-job],[data-new],[data-tab]'); if (!b) return;
+  const b = e.target.closest('[data-job],[data-enq],[data-new],[data-tab]'); if (!b) return;
   if (b.dataset.tab) { tab = b.dataset.tab; draw(); $(`[data-tab=${tab}]`).focus() }
+  else if (b.dataset.enq) openEnq(enqs.find(x => x.id === b.dataset.enq));
   else if (b.dataset.job) await openJob(jobs.find(j => j.id === b.dataset.job));
   else { const s = service(b.dataset.new) || SERVICES[0]; await openJob({ service: s.id, option: s.options[0].id, stage: 'new', business: '', name: '', email: '', phone: '', notes: '', due: null, done: [], rounds: 0 }) }
 }));
 addEventListener('hashchange', () => { if (!$('.shell')) return; if (!keepDraft) { tab = 'jobs'; draft = null } keepDraft = false; draw(); scrollTo(0, 0) });
+// Coming back to this tab picks up new enquiries, unless you're in the middle of something.
+addEventListener('focus', () => { if ($('.shell') && !dlg.open && !$('#mf') && !find) load().catch(() => { }) });
 // The preview can't load pictures from the web, so it uses the logo stored with the dashboard.
 try { const b = await (await fetch('img/logo.png')).blob(); logo = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b) }) } catch { }
 const arrived = store.arrived;
