@@ -1,12 +1,13 @@
-import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=4dcb024d';
-import { store, isDemo } from './data.js?v=4dcb024d';
-const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
-let jobs = [], gone = [], enqs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
+import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=7aeca8f3';
+import { store, isDemo } from './data.js?v=7aeca8f3';
+import { FIELDS, GUIDE, LATER, instructions, greetingFor, phone, showPhone } from './receptionist.js?v=7aeca8f3';
+const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg'), info = $('#info');
+let jobs = [], gone = [], enqs = [], recs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
 const shut = ['done', 'ended'], openJobs = () => jobs.filter(j => !shut.includes(j.stage));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 const nice = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
 const stamp = d => new Date(d).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-let tt; const toast = m => { const t = $('#toast'); (dlg.open ? dlg : document.body).append(t); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500) };
+let tt; const toast = m => { const t = $('#toast'); (info.open ? info : dlg.open ? dlg : document.body).append(t); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500) };
 const guard = fn => async (...a) => { try { await fn(...a) } catch (e) { toast(e.message || 'Something went wrong. Try again.') } };
 const opts = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
 const page = () => { const h = location.hash.slice(1); return h === 'triage' || h === 'deleted' || service(h) ? h : 'today' };
@@ -26,7 +27,7 @@ function choosePassword() {
   app.innerHTML = `<div class="login"><div class="l"><img src="img/logo.svg" alt="Little Upgrades"></div><div><form id="lf"><h1>Choose a password</h1><input type="text" autocomplete="username" hidden><div class="f"><label for="lp">New password</label><input id="lp" type="password" autocomplete="new-password" minlength="12" required><p class="small" style="margin-top:6px">At least 12 characters.</p></div><button class="btn">Save and open the dashboard</button><p class="warn" role="alert"></p></form></div></div>`;
   $('#lf').onsubmit = async e => { e.preventDefault(); const b = $('#lf .btn'); b.disabled = true; try { await store.setPassword($('#lp').value); await store.user() ? await load() : login('Password saved, but this login isn’t an admin yet.') } catch (x) { b.disabled = false; $('#lf .warn').textContent = x.message } };
 }
-async function load() { [jobs, links, enqs] = await Promise.all([store.jobs(), store.links(), store.enquiries()]); sortBin(); draw() }
+async function load() { [jobs, links, enqs, recs] = await Promise.all([store.jobs(), store.links(), store.enquiries(), store.receptionists()]); sortBin(); draw() }
 // Deleted jobs stay in the database, but only show in the Deleted tab.
 function sortBin() { gone = jobs.filter(j => j.deleted_at).sort((a, b) => b.deleted_at.localeCompare(a.deleted_at)); jobs = jobs.filter(j => !j.deleted_at) }
 
@@ -84,7 +85,7 @@ function openEnq(e) {
   dlg.showModal();
 }
 function drawService(s) {
-  $('main').innerHTML = `<header class="head" style="background:${s.colour}"><div><h1>${s.name}</h1><p>${s.options.length < 3 ? s.options.map(o => s.options.length > 1 ? `${o.name}: ${priceText(o)}` : priceText(o)).join('<br>') : `From ${money(Math.min(...s.options.map(firstBill)))}`}</p></div><button class="btn" data-new="${s.id}">Add a job</button></header><div class="main"><div class="tabs" role="tablist"><button role="tab" data-tab="jobs" aria-selected="${tab === 'jobs'}">Jobs</button><button role="tab" data-tab="emails" aria-selected="${tab === 'emails'}">Emails</button></div><div id="body"></div></div>`;
+  $('main').innerHTML = `<header class="head" style="background:${s.colour}"><div><h1>${s.name}</h1><p>${s.options.length < 3 ? s.options.map(o => s.options.length > 1 ? `${o.name}: ${priceText(o)}` : priceText(o)).join('<br>') : `From ${money(Math.min(...s.options.map(firstBill)))}`}</p></div><div class="acts">${s.id === 'receptionist' ? infoBtn : ''}<button class="btn" data-new="${s.id}">Add a job</button></div></header><div class="main"><div class="tabs" role="tablist"><button role="tab" data-tab="jobs" aria-selected="${tab === 'jobs'}">Jobs</button><button role="tab" data-tab="emails" aria-selected="${tab === 'emails'}">Emails</button></div><div id="body"></div></div>`;
   if (tab === 'emails') return drawMail(s);
   const mine = jobs.filter(j => j.service === s.id);
   $('#body').innerHTML = mine.length ? stagesOf(s).map(k => { const l = mine.filter(j => j.stage === k); return l.length ? `<section class="grp"><h2>${stageName(s, k)}<span>${l.length}</span></h2>${l.map(j => row(j)).join('')}</section>` : '' }).join('') : '<p class="empty">No jobs yet. Add one, or send a sign-up email and the job is added for you.</p>';
@@ -100,7 +101,7 @@ function drawMail(s) {
 <div class="two"><div class="f"><label for="name">First name</label><input id="name" value="${esc(d.name)}" autocomplete="off"></div><div class="f"><label for="business">Business</label><input id="business" value="${esc(d.business)}" autocomplete="off"></div></div>
 ${s.options.length > 1 ? `<div class="f"><label for="option">What they’re getting</label><select id="option">${opts(s.options.map(o => [o.id, `${o.name}, ${priceText(o)}`]), d.option)}</select></div>` : ''}
 ${need.includes('link') ? `<div class="f"><label for="link">${pay ? 'Payment link' : 'Link to the files'}</label><input id="link" type="url" value="${esc(d.link)}" placeholder="https://"></div>` : ''}
-${need.includes('number') ? `<div class="f"><label for="number">Their 1300 number</label><input id="number" type="tel" value="${esc(d.number)}"></div>` : ''}
+${need.includes('number') ? `<div class="f"><label for="number">Their receptionist’s number</label><input id="number" type="tel" value="${esc(d.number)}"></div>` : ''}
 ${need.includes('date') ? `<div class="f"><label for="date">Last day of service</label><input id="date" value="${esc(d.date)}" placeholder="31 January 2027"></div>` : ''}
 <div class="f"><label for="note">Personal message (optional)</label><textarea id="note" rows="3">${esc(d.note)}</textarea></div>
 ${t.next ? `<label class="ck"><input type="checkbox" id="move"${d.move ? ' checked' : ''}><span>${job ? 'Move the job to' : 'Save as a job in'} “${esc(stageName(s, nextStage(s, t, d.option)))}”</span></label>` : ''}
@@ -108,7 +109,7 @@ ${t.next ? `<label class="ck"><input type="checkbox" id="move"${d.move ? ' check
 <details><summary>Saved payment links</summary><p class="small">Saved links fill themselves in on the sign-up email.</p><div class="links">${s.options.map(o => `<div><label for="pl-${o.id}">${esc(o.name)}</label><input id="pl-${o.id}" data-pl="${o.id}" type="url" value="${esc(links[o.id] || '')}" placeholder="https://buy.stripe.com/…"></div>`).join('')}</div></details>`;
   const show = () => {
     const m = buildEmail(t.id, d, logo); $('#subj').textContent = 'Subject: ' + m.subject; $('#pv').srcdoc = m.html;
-    const bad = !/^\S+@\S+\.\S+$/.test(d.email.trim()), w = { link: pay ? 'Add a payment link that starts with https://' : 'Add a link to the files that starts with https://', number: 'Add their 1300 number', date: 'Add the last day of service' };
+    const bad = !/^\S+@\S+\.\S+$/.test(d.email.trim()), w = { link: pay ? 'Add a payment link that starts with https://' : 'Add a link to the files that starts with https://', number: 'Add their receptionist’s number', date: 'Add the last day of service' };
     $('#mf .btn').textContent = bad ? 'Send' : `Send to ${d.email.trim()}`; $('#mf .btn').disabled = bad || m.missing.length > 0;
     $('#why').textContent = bad ? (d.email ? 'That email address doesn’t look finished' : '') : m.missing.map(k => w[k]).join('. '); return m;
   };
@@ -144,7 +145,7 @@ ${isNew ? `<div class="f"><label for="j-service">Service</label><select id="j-se
 <div class="f"><label for="j-name">First name</label><input id="j-name" value="${esc(j.name)}"></div>
 <div class="f"><label for="j-email">Email</label><input id="j-email" type="email" value="${esc(j.email)}"></div>
 <div class="f"><label for="j-phone">Phone</label><input id="j-phone" type="tel" value="${esc(j.phone)}"></div></div><div>
-<p class="lab">Steps</p><ul class="steps">${s.steps.map((x, i) => `<li><label class="ck"><input type="checkbox" data-step="${i}"${(j.done || []).includes(i) ? ' checked' : ''}><span>${x}</span></label></li>`).join('')}</ul>
+${s.id === 'receptionist' && !isNew ? `<button class="btn" type="button" id="setup" style="width:100%">Set up the receptionist</button><p class="small" style="margin:8px 0 18px">${recState(recs.find(r => r.job_id === j.id))}</p>` : ''}<p class="lab">Steps</p><ul class="steps">${s.steps.map((x, i) => `<li><label class="ck"><input type="checkbox" data-step="${i}"${(j.done || []).includes(i) ? ' checked' : ''}><span>${x}</span></label></li>`).join('')}</ul>
 ${s.id === 'receptionist' ? '' : `<div class="f"><label for="j-rounds">Rounds of changes used</label><select id="j-rounds">${opts([0, 1, 2, 3, 4, 5, 6].map(n => [String(n), n > 2 ? `${n} (${money((n - 2) * 50)} extra to bill)` : `${n} of 2 included`]), String(j.rounds || 0))}</select></div>`}
 <div class="f"><label for="j-notes">Notes</label><textarea id="j-notes" rows="4">${esc(j.notes)}</textarea></div>
 ${isNew ? '' : `<p class="lab">Emails sent</p>${sent.length ? `<ul class="log">${sent.map(e => `<li><b>${esc(e.subject)}</b><br>${stamp(e.sent_at)}</li>`).join('')}</ul>` : '<p class="small">None yet.</p>'}`}</div></div>
@@ -157,16 +158,54 @@ ${isNew ? '' : `<p class="lab">Emails sent</p>${sent.length ? `<ul class="log">$
     $('#mailit').onclick = guard(async () => {
       if (!$('#jf').reportValidity()) return; if (!$('#j-email').value.trim()) return toast('Add their email first'); const n = await store.saveJob(read()); dlg.close();
       const tpl = { new: 'signup', pay: 'details', doing: s.id === 'receptionist' ? 'live' : 'check', check: 'final', live: s.id === 'promotional' ? 'monthly' : 'cancel' }[n.stage] || emailsFor(s.id)[0].id;
-      draft = { service: s.id, tpl, option: n.option, email: n.email, name: n.name, business: n.business, link: '', number: '', date: '', note: '', move: true, job: n.id }; tab = 'emails'; jobs = await store.jobs(); sortBin();
+      draft = { service: s.id, tpl, option: n.option, email: n.email, name: n.name, business: n.business, link: '', number: showPhone(recs.find(r => r.job_id === n.id)?.number), date: '', note: '', move: true, job: n.id }; tab = 'emails'; jobs = await store.jobs(); sortBin();
       if (page() === s.id) draw(); else { keepDraft = true; location.hash = s.id }
     });
+    if ($('#setup')) $('#setup').onclick = guard(async () => { if (!$('#jf').reportValidity()) return; const n = await store.saveJob(read()); await load(); openSetup(n) });
     $('#del').onclick = guard(async () => { await store.binJob(j.id, true); dlg.close(); await load(); toast('Moved to Deleted') });
   }
   if (!dlg.open) dlg.showModal();
 }
+const infoBtn = '<button class="i" type="button" data-guide aria-label="How to set up a receptionist" title="How to set up a receptionist"><span aria-hidden="true">i</span></button>';
+const recState = r => !r ? 'Not started. Their business details go in here.' : !r.vapi_assistant_id ? 'Details saved. The receptionist hasn’t been made yet.' : r.waiting ? 'You’ve changed the details, but she hasn’t been updated yet.' : `She’s up to date${r.number ? ' on ' + showPhone(r.number) : ', but has no number yet'}.`;
+function openGuide() {
+  const li = ([h, t, l]) => `<h3>${h}</h3><p>${t}</p>${l ? `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`;
+  info.innerHTML = `<header style="background:var(--m)"><h2 id="ih">How to set up a receptionist</h2><button class="btn alt" id="ix" type="button">Close</button></header><div class="b guide"><ol>${GUIDE.map(g => `<li>${li(g)}</li>`).join('')}</ol><h2>Later on</h2>${LATER.map(li).join('')}</div>`;
+  $('#ix').onclick = () => info.close(); info.showModal(); info.scrollTop = 0;
+}
+// A client's receptionist: what she knows, her number and who gets the messages.
+function openSetup(j) {
+  let r = recs.find(x => x.job_id === j.id) || { job_id: j.id, business: j.business || '', email_to: j.email || '', number: '', info: {} };
+  const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  const calls = (r.receptionist_calls || []).filter(c => !c.test && new Date(c.created_at) >= month), mins = Math.ceil(calls.reduce((n, c) => n + c.seconds, 0) / 60), lost = calls.filter(c => c.outcome === 'failed').length, isLive = ['live', 'ended'].includes(j.stage);
+  dlg.innerHTML = `<header style="background:var(--y)"><h2 id="dh">Receptionist for ${esc(j.business || j.name || j.email)}</h2><div class="acts hd">${infoBtn}<button class="btn alt" id="x" type="button">Close</button></div></header><form class="b" id="rf">
+<p id="r-state" style="font-weight:700;margin-bottom:6px">${recState(r.id && r)}</p>${calls.length ? `<p class="small">This month: ${calls.length} ${calls.length === 1 ? 'call' : 'calls'}, ${mins} of 200 minutes used.</p>` : ''}${lost ? `<p class="warn">${lost} ${lost === 1 ? 'message' : 'messages'} didn’t reach the client. We emailed ${lost === 1 ? 'it' : 'them'} to you instead.</p>` : ''}
+<div class="cols" style="margin-top:20px"><div class="f"><label for="r-business">Business</label><input id="r-business" required maxlength="150" value="${esc(r.business)}"></div>
+<div class="f"><label for="r-number">Receptionist’s number</label><input id="r-number" type="tel" value="${esc(showPhone(r.number))}" placeholder="02 0000 0000" aria-describedby="h-number"><p class="small" id="h-number">The one you bought in Crazytel. You can add it later.</p></div></div>
+<div class="f"><label for="r-email">Send call messages to</label><input id="r-email" type="email" required maxlength="254" value="${esc(r.email_to)}" aria-describedby="h-email"><p class="small" id="h-email">${isLive ? 'This job is live, so every message goes to this address.' : 'The client’s email. While you’re testing, messages come to you instead. They switch to this address when the job moves to Live.'}</p></div>
+${FIELDS.map(([k, l, h, n]) => `<div class="f"><label for="i-${k}">${l}</label>${n === 1 ? `<input id="i-${k}" data-i="${k}" maxlength="200" value="${esc(r.info[k])}" aria-describedby="h-${k}">` : `<textarea id="i-${k}" data-i="${k}" rows="${n}" maxlength="6000" aria-describedby="h-${k}">${esc(r.info[k])}</textarea>`}<p class="small" id="h-${k}">${h}</p></div>`).join('')}
+<details><summary>Read everything she’s told</summary><p class="small" id="r-all" tabindex="0" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow-y:auto"></p></details>
+${r.sip ? `<div class="sip"><p class="lab">Address for the Crazytel AI Bridge</p><code>${esc(r.sip)}</code><button class="link" type="button" id="cp">Copy</button></div>` : ''}
+<div class="acts" style="margin-top:22px"><button class="btn" id="r-make">${r.vapi_assistant_id ? 'Update the receptionist' : 'Make the receptionist'}</button><button class="btn alt" type="button" id="r-save">Save for later</button></div><p class="warn" id="r-why" role="alert"></p></form>`;
+  const read = () => ({ ...r, business: $('#r-business').value.trim(), email_to: $('#r-email').value.trim(), number: phone($('#r-number').value), info: Object.fromEntries([...dlg.querySelectorAll('[data-i]')].map(e => [e.dataset.i, e.value.trim()]).filter(e => e[1])) });
+  const all = () => { const n = read(); $('#r-all').textContent = `She answers with: “${greetingFor(n)}”\n\n${instructions(n)}` }; all();
+  let touched = false; $('#rf').oninput = () => { touched = true; $('#r-why').textContent = ''; all() };
+  $('#x').onclick = async () => { if (touched && !$('#x').dataset.sure) { $('#x').dataset.sure = 1; $('#x').textContent = 'Close without saving'; return } dlg.close() };
+  if ($('#cp')) $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(r.sip); toast('Copied') } catch { getSelection().selectAllChildren(dlg.querySelector('.sip code')); toast('Press Ctrl and C to copy it') } };
+  const save = async () => { const n = read(); if (n.number === null) { $('#r-number').focus(); throw new Error('That doesn’t look like an Australian phone number') } r = { ...r, ...await store.saveReceptionist(n) }; touched = false; return r };
+  const act = fn => async () => { if (!$('#rf').reportValidity()) return; const bs = [$('#r-make'), $('#r-save')], was = bs[0].textContent; bs.forEach(b => b.disabled = true); try { await fn(bs[0]) } catch (x) { bs.forEach(b => b.disabled = false); bs[0].textContent = was; $('#r-why').textContent = x.message; recs = await store.receptionists().catch(() => recs) } };
+  $('#r-save').onclick = act(async () => { await save(); await load(); openSetup(j); toast('Saved') });
+  $('#rf').onsubmit = e => { e.preventDefault(); act(async b => {
+    if (!$('#i-about').value.trim() && !$('#i-services').value.trim()) { $('#i-about').focus(); throw new Error('Add what the business does or its services first, so she has something to go on') }
+    b.textContent = r.vapi_assistant_id ? 'Updating…' : 'Making her…'; const n = await save(), out = await store.makeReceptionist({ id: n.id, prompt: instructions(n), greeting: greetingFor(n) });
+    await load(); openSetup(j); if (out.publish) $('#r-why').textContent = 'One more step: Vapi kept this as a draft. Open her in Vapi and press Publish.'; else toast(out.sample ? 'Sample only: nothing was made' : out.made ? 'She’s made' : 'She’s updated');
+  })() };
+  if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+}
 let keepDraft = false;
 document.addEventListener('click', guard(async e => {
-  const b = e.target.closest('[data-job],[data-enq],[data-new],[data-tab]'); if (!b) return;
+  const b = e.target.closest('[data-guide],[data-job],[data-enq],[data-new],[data-tab]'); if (!b) return;
+  if ('guide' in b.dataset) return openGuide();
   if (b.dataset.tab) { tab = b.dataset.tab; draw(); $(`[data-tab=${tab}]`).focus() }
   else if (b.dataset.enq) openEnq(enqs.find(x => x.id === b.dataset.enq));
   else if (b.dataset.job) await openJob(jobs.find(j => j.id === b.dataset.job));

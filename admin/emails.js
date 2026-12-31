@@ -3,7 +3,7 @@ export const SERVICES = [
   { id: 'receptionist', name: '24/7 receptionist', colour: '#FFC928', ink: '#2D1B4E',
     options: [{ id: 'recep', name: '24/7 AI receptionist', setup: 399, month: 199 }],
     stages: ['new', 'pay', 'doing', 'live', 'ended'], doing: 'Setting up',
-    steps: ['Payment received', 'Business details received', '1300 number bought', 'Assistant made', 'AI Bridge connected', 'Backup set to the client’s mobile', 'Test call passed', 'Client’s number forwarded'] },
+    steps: ['Payment received', 'Business details received', 'Receptionist made with their business details', 'Phone number bought', 'AI Bridge connected', 'Test calls passed', 'Client’s number forwarded', 'First real message reached the client'] },
   { id: 'videos', name: 'Videos', colour: '#79E3CB', ink: '#2D1B4E', thing: 'video',
     options: [{ id: 'v30', name: 'Explainer video, up to 30 seconds', price: 349 }, { id: 'v60', name: 'Explainer video, up to 60 seconds', price: 599 }],
     steps: ['Payment received', 'Logo and details received', 'Script approved', 'Video made', 'Changes done', 'Final MP4 sent'] },
@@ -34,12 +34,12 @@ export const priceText = o => o.setup ? `${money(o.setup)} set-up, then ${money(
 export const firstBill = o => (o.setup || 0) + (o.month || 0) + (o.price || 0);
 
 const NEEDS = {
-  receptionist: ['How you’d like calls answered, including your business name', 'Your opening hours', 'Your services, and any prices you’re happy for callers to hear', 'The questions callers ask most, with your answers', 'What counts as urgent, and who we should send it to', 'The email address for your messages', 'Your current phone number and who your phone provider is'],
+  receptionist: ['How you’d like calls answered, including your business name', 'Your opening hours', 'Your services, and any prices you’re happy for callers to hear', 'The questions callers ask most, with your answers', 'What counts as urgent, and what callers should do', 'Anything it should always ask callers, or never say', 'The email address for your messages', 'Your current phone number and who your phone provider is'],
   videos: ['Your logo', 'What your business does and who it’s for', 'The one thing you want people to remember', 'The contact details to show at the end'],
   makeovers: ['Your video clips. Phone clips are fine', 'Your logo', 'The contact details to show', 'Any words or offers you’d like on screen'],
   music: ['Your business name, and how to say it', 'What you do and what you’d like the song to say', 'The style of music you like. A song you love is a good guide', 'Anything it must mention, such as your suburb or phone number'],
   promotional: ['Your logo', 'Any photos you’d like to use', 'What it’s for, with prices and dates', 'Your contact details, and your website if you’d like a QR code'],
-  social: ['Your logo', 'Photos of your work, products or team', 'The topics or offers you’d like to post about', 'Whether you use Facebook, Instagram or both'],
+  social: ['Your logo', 'Photos of your work, products or team', 'The topics or offers you’d like to post about', 'Which you use: Facebook, Instagram or TikTok'],
   bundle: ['Your logo and any photos', 'What your business does and who it’s for', 'The style of music you like', 'What the flyer is for, with prices and dates', 'Your contact details'],
 };
 const CANCEL = 'There’s no lock-in. Cancel any time and your service runs to the end of the month you’ve paid for. We don’t refund part months.';
@@ -77,7 +77,7 @@ export const EMAILS = [
       after: ['Thanks for trusting us with this one. If it brings in some business, we’d love to hear about it.'] }) },
   { id: 'live', name: 'Your receptionist is live', need: ['number'], next: 'live', only: ['receptionist'],
     make: (s, o, f) => ({ subject: 'Your AI receptionist is live', head: 'Your receptionist is live',
-      text: ['We’ve tested it and it’s ready to take your calls.'], rows: [['Your receptionist’s number', f.number || '1300 000 000', 1]],
+      text: ['We’ve tested it and it’s ready to take your calls.'], rows: [['Your receptionist’s number', f.number || '02 0000 0000', 1]],
       list: ['Forward your business number to the number above. Your phone provider can turn this on, and you can choose all calls or only the ones you miss.', 'Ring your business number from another phone to hear it answer.', 'Check that the message arrives in your email.'],
       after: ['Want something said differently? Just reply and we’ll change it.'] }) },
   { id: 'monthly', name: 'This month’s specials, please', only: ['promotional'],

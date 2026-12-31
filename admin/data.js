@@ -31,6 +31,18 @@ async function live() {
     async enquiries() { return ok(await db.from('enquiries').select('*').order('created_at', { ascending: false }).limit(500)) },
     async saveEnquiry(e) { ok(await db.from('enquiries').update({ status: e.status, notes: e.notes }).eq('id', e.id)) },
     async addJobs(list) { ok(await db.from('jobs').insert(list)) },
+    async receptionists() { return ok(await db.from('receptionists').select('*, receptionist_calls(seconds, outcome, test, created_at)').order('created_at', { referencedTable: 'receptionist_calls', ascending: false }).limit(1000, { referencedTable: 'receptionist_calls' })) },
+    async saveReceptionist({ id, job_id, business, email_to, number, info }) {
+      const row = { job_id, business, email_to, number, info, waiting: true }, q = db.from('receptionists');
+      const { data, error } = await (id ? q.update(row).eq('id', id) : q.insert(row)).select().single();
+      if (error) throw new Error(error.code === '23505' ? 'That number is already used by another client' : error.message);
+      return data;
+    },
+    async makeReceptionist(body) {
+      const { data, error } = await db.functions.invoke('receptionist', { body });
+      if (error) { let m; try { m = (await error.context.json()).error } catch { } throw new Error(m || 'That didn’t go through. Check your connection and try again.') }
+      return data;
+    },
     async links() { return Object.fromEntries(ok(await db.from('payment_links').select('*')).map(r => [r.option_id, r.url])) },
     async saveLink(option_id, url) { ok(url ? await db.from('payment_links').upsert({ option_id, url }) : await db.from('payment_links').delete().eq('option_id', option_id)) },
   };
