@@ -1,5 +1,5 @@
-import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=a9afd211';
-import { store, isDemo } from './data.js?v=a9afd211';
+import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=d4040e07';
+import { store, isDemo } from './data.js?v=d4040e07';
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 let jobs = [], enqs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
 const shut = ['done', 'ended'], openJobs = () => jobs.filter(j => !shut.includes(j.stage));
@@ -51,13 +51,13 @@ function drawToday() {
 }
 function drawTriage() {
   const g = (h, k, none) => { const l = enqs.filter(e => k.includes(e.status)); return `<section class="grp"><h2>${h}<span>${l.length}</span></h2>${l.map(e => `<button class="job" data-enq="${esc(e.id)}"><span><b>${esc(e.business || e.name)}</b>${esc(e.business ? e.name : '')}</span><span class="opt">${esc(e.services.map(x => service(x)?.name).filter(Boolean).join(', ') || 'No service picked')}</span><span class="due">${e.source === 'phone' ? 'Phone call' : 'Website'}, ${stamp(e.created_at)}</span><span class="go">Open</span></button>`).join('') || `<p class="empty">${none}</p>`}</section>` };
-  $('main').innerHTML = `<header class="head" style="background:var(--o)"><div><h1>Triage</h1><p>New enquiries land here. Contact them, then add them to the services they want.</p></div></header><div class="main">${g('To contact', ['new'], 'No new enquiries.')}${g('Contacted, waiting to hear', ['contacted'], 'Nobody waiting.')}<details><summary>Sorted</summary>${g('Added to a service', ['added'], 'None yet.')}${g('Not going ahead', ['closed'], 'None.')}</details></div>`;
+  $('main').innerHTML = `<header class="head" style="background:var(--o)"><div><h1>Triage</h1><p>Website enquiries and phone messages land here. Contact them, then add them to the services they want.</p></div></header><div class="main">${g('To contact', ['new'], 'No new enquiries.')}${g('Contacted, waiting to hear', ['contacted'], 'Nobody waiting.')}<details><summary>Sorted</summary>${g('Added to a service', ['added'], 'None yet.')}${g('Not going ahead', ['closed'], 'None.')}</details></div>`;
 }
 function openEnq(e) {
   const tel = e.phone.replace(/[^\d+]/g, '');
   dlg.innerHTML = `<header style="background:var(--o)"><h2 id="dh">${esc(e.business || e.name)}</h2><button class="btn alt" id="x" type="button">Close</button></header><div class="b"><div class="cols"><div>
 <p class="lab">${esc(e.name)}</p>${e.email ? `<p><a href="mailto:${esc(encodeURIComponent(e.email).replace('%40', '@'))}">${esc(e.email)}</a></p>` : ''}${tel ? `<p><a href="tel:${esc(tel)}">${esc(e.phone)}</a></p>` : '<p class="small">No phone number given.</p>'}<p class="small" style="margin:6px 0 16px">${e.source === 'phone' ? 'Rang' : 'Sent from the website'} ${stamp(e.created_at)}</p>
-<p class="lab">What they said</p><p style="white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:18px">${esc(e.message || 'No message.')}</p>
+<p class="lab">What they said</p><p style="white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:18px">${esc(e.message || 'No message.')}</p>${e.transcript ? `<details style="margin:0 0 18px;padding:0"><summary>Read the whole call${e.seconds ? `, ${Math.floor(e.seconds / 60)}m ${e.seconds % 60}s` : ''}</summary><p class="small" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow-y:auto" tabindex="0">${esc(e.transcript)}</p></details>` : ''}
 <div class="f"><label for="q-notes">Your notes</label><textarea id="q-notes" rows="4">${esc(e.notes)}</textarea></div></div><div>
 <p class="lab">Add them to</p><ul class="steps">${SERVICES.map(s => `<li><label class="ck"><input type="checkbox" data-svc="${s.id}"${e.services.includes(s.id) ? ' checked' : ''}><span style="text-decoration:none;color:inherit">${s.name}</span></label>${s.options.length > 1 ? `<select data-opt="${s.id}" aria-label="${s.name} option" style="margin-bottom:10px"${e.services.includes(s.id) ? '' : ' hidden'}>${opts(s.options.map(o => [o.id, `${o.name}, ${priceText(o)}`]))}</select>` : ''}</li>`).join('')}</ul></div></div>
 <div class="acts" style="margin-top:22px"><button class="btn" id="q-add"></button>${e.status === 'contacted' ? '<button class="btn alt" id="q-new">Save notes</button>' : '<button class="btn alt" id="q-con">Mark as contacted</button>'}${e.status === 'closed' ? '' : '<button class="link" id="q-no">Not going ahead</button>'}</div></div>`;
