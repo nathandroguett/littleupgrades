@@ -17,7 +17,8 @@ Dulce Nieve (dessert cart), Dom's Providores (food supplier), Nearness (phone se
 
 ## Pages
 
-- [Home](https://www.littleupgrades.com.au/): services, prices, common questions and contact form
+- [Home](https://www.littleupgrades.com.au/): services, common questions and contact form
+- [Prices](https://www.littleupgrades.com.au/prices.html): what's included and what each upgrade costs
 - [Our work](https://www.littleupgrades.com.au/our-work.html): examples for each business
 - [About](https://www.littleupgrades.com.au/about.html): who we are
 

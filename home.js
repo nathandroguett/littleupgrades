@@ -55,10 +55,10 @@ $('kit').addEventListener('pointerdown',e=>{const b=e.target.closest('button');s
 addEventListener('pointermove',e=>{if(!drag)return;if(!drag.g&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>7){drag.g=document.createElement('div');drag.g.className='ghost';drag.g.append(drag.b.querySelector('svg').cloneNode(true));document.body.append(drag.g)}if(drag.g){drag.g.style.left=e.clientX+'px';drag.g.style.top=e.clientY+'px'}});
 const drop=e=>{if(drag?.g){drag.g.remove();const r=shop.getBoundingClientRect();skip=drag.b.contains(document.elementFromPoint(e.clientX,e.clientY));if(e.type==='pointerup'&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom)set(drag.b.dataset.u,true)}drag=null};
 addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
-$('bundle').onclick=()=>{for(const k of['video','song','promo']){on.add(k);$('q-'+k).checked=true}draw()};
+if($('bundle'))$('bundle').onclick=()=>{for(const k of['video','song','promo']){on.add(k);$('q-'+k).checked=true}draw()};
 const menu=$('menu');menu.addEventListener('click',e=>{if(e.target.closest('a'))menu.open=false});document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.open=false});addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus()}});
-// home, our work and about are three views of one file
-function view(){const p={'#work':'our-work.html','#about':'about.html'}[location.hash];if(p)location.replace(p)}
+// home, our work, prices and about are views of one file
+function view(){const p={'#work':'our-work.html','#about':'about.html','#prices':'prices.html'}[location.hash];if(p)location.replace(p)}
 addEventListener('hashchange',view);
 const big=$('big');document.addEventListener('click',e=>{const b=e.target.closest('[data-big]');if(b){const i=big.querySelector('img');i.src=b.dataset.big;i.alt=b.firstChild.alt;big.showModal();big.scrollTop=0}});big.addEventListener('click',e=>{if(e.target===big||e.target.id==='shut')big.close()});
 document.addEventListener('play',e=>{hush();for(const v of document.querySelectorAll('video'))if(v!==e.target)v.pause()},true);
