@@ -1,7 +1,7 @@
-import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=d4040e07';
-import { store, isDemo } from './data.js?v=d4040e07';
+import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=4dcb024d';
+import { store, isDemo } from './data.js?v=4dcb024d';
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
-let jobs = [], enqs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
+let jobs = [], gone = [], enqs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
 const shut = ['done', 'ended'], openJobs = () => jobs.filter(j => !shut.includes(j.stage));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 const nice = d => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -9,7 +9,7 @@ const stamp = d => new Date(d).toLocaleString('en-AU', { day: 'numeric', month: 
 let tt; const toast = m => { const t = $('#toast'); (dlg.open ? dlg : document.body).append(t); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500) };
 const guard = fn => async (...a) => { try { await fn(...a) } catch (e) { toast(e.message || 'Something went wrong. Try again.') } };
 const opts = (list, sel) => list.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
-const page = () => { const h = location.hash.slice(1); return h === 'triage' || service(h) ? h : 'today' };
+const page = () => { const h = location.hash.slice(1); return h === 'triage' || h === 'deleted' || service(h) ? h : 'today' };
 
 function due(j) {
   if (!j.due || shut.includes(j.stage)) return '';
@@ -26,15 +26,17 @@ function choosePassword() {
   app.innerHTML = `<div class="login"><div class="l"><img src="img/logo.svg" alt="Little Upgrades"></div><div><form id="lf"><h1>Choose a password</h1><input type="text" autocomplete="username" hidden><div class="f"><label for="lp">New password</label><input id="lp" type="password" autocomplete="new-password" minlength="12" required><p class="small" style="margin-top:6px">At least 12 characters.</p></div><button class="btn">Save and open the dashboard</button><p class="warn" role="alert"></p></form></div></div>`;
   $('#lf').onsubmit = async e => { e.preventDefault(); const b = $('#lf .btn'); b.disabled = true; try { await store.setPassword($('#lp').value); await store.user() ? await load() : login('Password saved, but this login isn’t an admin yet.') } catch (x) { b.disabled = false; $('#lf .warn').textContent = x.message } };
 }
-async function load() { [jobs, links, enqs] = await Promise.all([store.jobs(), store.links(), store.enquiries()]); draw() }
+async function load() { [jobs, links, enqs] = await Promise.all([store.jobs(), store.links(), store.enquiries()]); sortBin(); draw() }
+// Deleted jobs stay in the database, but only show in the Deleted tab.
+function sortBin() { gone = jobs.filter(j => j.deleted_at).sort((a, b) => b.deleted_at.localeCompare(a.deleted_at)); jobs = jobs.filter(j => !j.deleted_at) }
 
 function draw() {
   const p = page(), s = service(p), count = id => openJobs().filter(j => j.service === id && j.stage !== 'live').length;
-  app.innerHTML = `<div class="shell"><nav class="side" aria-label="Pages"><img src="img/logo-dark.svg" alt="Little Upgrades"><a href="#today"${p === 'today' ? ' aria-current="page"' : ''}>Today</a><a href="#triage"${p === 'triage' ? ' aria-current="page"' : ''}>Triage<span class="n">${enqs.filter(e => e.status === 'new').length || ''}</span></a>${SERVICES.map(x => `<a href="#${x.id}"${x.id === p ? ' aria-current="page"' : ''}>${x.name}<span class="n">${count(x.id) || ''}</span></a>`).join('')}<button class="link" id="out">Log out</button></nav><div>${isDemo ? '<div class="demo"><span>Preview with sample clients. Nothing here is emailed.</span><button class="link" id="reset">Reset the sample</button></div>' : ''}<main></main></div></div>`;
+  app.innerHTML = `<div class="shell"><nav class="side" aria-label="Pages"><img src="img/logo-dark.svg" alt="Little Upgrades"><a href="#today"${p === 'today' ? ' aria-current="page"' : ''}>Today</a><a href="#triage"${p === 'triage' ? ' aria-current="page"' : ''}>Triage<span class="n">${enqs.filter(e => e.status === 'new').length || ''}</span></a>${SERVICES.map(x => `<a href="#${x.id}"${x.id === p ? ' aria-current="page"' : ''}>${x.name}<span class="n">${count(x.id) || ''}</span></a>`).join('')}<a href="#deleted"${p === 'deleted' ? ' aria-current="page"' : ''}>Deleted<span class="n">${gone.length || ''}</span></a><button class="link" id="out">Log out</button></nav><div>${isDemo ? '<div class="demo"><span>Preview with sample clients. Nothing here is emailed.</span><button class="link" id="reset">Reset the sample</button></div>' : ''}<main></main></div></div>`;
   $('#out').onclick = guard(async () => { await store.logout(); login() });
   if (isDemo) $('#reset').onclick = guard(async () => { store.reset(); draft = null; await load(); toast('Sample data reset') });
   $('.side [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
-  s ? drawService(s) : p === 'triage' ? drawTriage() : drawToday();
+  s ? drawService(s) : p === 'triage' ? drawTriage() : p === 'deleted' ? drawDeleted() : drawToday();
 }
 function drawToday() {
   const o = openJobs(), t = today(), wk = new Date(); wk.setDate(wk.getDate() + 7);
@@ -48,6 +50,11 @@ function drawToday() {
     $('#lists').innerHTML = g('Needs you first', byDue(o.filter(j => j.stage === 'new' || (j.due && j.due <= t))), 'You’re all caught up.') + g('Coming up', byDue(o.filter(j => j.stage !== 'new' && j.due > t)), 'Nothing with a due date.');
   };
   $('#find').oninput = e => { find = e.target.value; lists() }; lists();
+}
+function drawDeleted() {
+  $('main').innerHTML = `<header class="head" style="background:#D9D0E3"><div><h1>Deleted</h1><p>Bring a job back and it returns to the stage it was in.</p></div></header><div class="main"><section class="grp"><h2>Deleted jobs<span>${gone.length}</span></h2>${gone.map(j => { const s = service(j.service); return `<div class="job bin"><span><b>${esc(j.business || j.name || j.email)}</b>${esc(j.business ? j.name : '')}</span><span class="opt">${esc(option(s, j.option).name)}<br><span class="small">${esc(stageName(s, j.stage))}</span></span><span class="due">Deleted ${stamp(j.deleted_at)}</span><span class="acts"><button class="btn alt" data-back="${esc(j.id)}">Bring back</button><button class="link" data-purge="${esc(j.id)}">Delete for good</button></span></div>` }).join('') || '<p class="empty">No deleted jobs.</p>'}</section></div>`;
+  document.querySelectorAll('[data-back]').forEach(b => b.onclick = guard(async () => { const j = gone.find(x => x.id === b.dataset.back); b.disabled = true; try { await store.binJob(j.id, false) } catch (x) { b.disabled = false; throw x } await load(); toast(`${j.business || j.name || 'Job'} is back in ${service(j.service).name}`) }));
+  document.querySelectorAll('[data-purge]').forEach(b => b.onclick = guard(async () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Can’t be undone. Click again'; return } await store.removeJob(b.dataset.purge); await load(); toast('Deleted for good') }));
 }
 function drawTriage() {
   const g = (h, k, none) => { const l = enqs.filter(e => k.includes(e.status)); return `<section class="grp"><h2>${h}<span>${l.length}</span></h2>${l.map(e => `<button class="job" data-enq="${esc(e.id)}"><span><b>${esc(e.business || e.name)}</b>${esc(e.business ? e.name : '')}</span><span class="opt">${esc(e.services.map(x => service(x)?.name).filter(Boolean).join(', ') || 'No service picked')}</span><span class="due">${e.source === 'phone' ? 'Phone call' : 'Website'}, ${stamp(e.created_at)}</span><span class="go">Open</span></button>`).join('') || `<p class="empty">${none}</p>`}</section>` };
@@ -120,7 +127,7 @@ ${t.next ? `<label class="ck"><input type="checkbox" id="move"${d.move ? ' check
       const r = await store.send({ template: t.id, email: to, subject: out.subject, html: out.html, text: out.text, job_id: j?.id || null });
       if (j && t.next && d.move) await store.saveJob({ ...j, stage: nextStage(s, t, j.option) });
       draft = null; tab = 'jobs'; await load(); toast(r?.sample ? 'Sample only: no email was sent' : `Sent to ${to}`);
-    } catch (x) { jobs = await store.jobs().catch(() => jobs); show(); toast(x.message) }
+    } catch (x) { const all = await store.jobs().catch(() => null); if (all) { jobs = all; sortBin() } show(); toast(x.message) }
   };
   document.querySelectorAll('[data-pl]').forEach(i => i.onchange = guard(async () => { const v = i.value.trim(), u = v ? safeLink(v) : ''; if (v && !u) return toast('Payment links start with https://'); await store.saveLink(i.dataset.pl, u); links = await store.links(); if (pay && d.option === i.dataset.pl) { d.link = u; $('#link').value = u; show() } toast(u ? 'Link saved' : 'Link removed') }));
   show();
@@ -150,10 +157,10 @@ ${isNew ? '' : `<p class="lab">Emails sent</p>${sent.length ? `<ul class="log">$
     $('#mailit').onclick = guard(async () => {
       if (!$('#jf').reportValidity()) return; if (!$('#j-email').value.trim()) return toast('Add their email first'); const n = await store.saveJob(read()); dlg.close();
       const tpl = { new: 'signup', pay: 'details', doing: s.id === 'receptionist' ? 'live' : 'check', check: 'final', live: s.id === 'promotional' ? 'monthly' : 'cancel' }[n.stage] || emailsFor(s.id)[0].id;
-      draft = { service: s.id, tpl, option: n.option, email: n.email, name: n.name, business: n.business, link: '', number: '', date: '', note: '', move: true, job: n.id }; tab = 'emails'; await store.jobs().then(x => jobs = x);
+      draft = { service: s.id, tpl, option: n.option, email: n.email, name: n.name, business: n.business, link: '', number: '', date: '', note: '', move: true, job: n.id }; tab = 'emails'; jobs = await store.jobs(); sortBin();
       if (page() === s.id) draw(); else { keepDraft = true; location.hash = s.id }
     });
-    let sure; $('#del').onclick = guard(async e => { if (!sure) { sure = 1; e.target.textContent = 'Delete for good? Click again'; return } await store.removeJob(j.id); dlg.close(); await load(); toast('Job deleted') });
+    $('#del').onclick = guard(async () => { await store.binJob(j.id, true); dlg.close(); await load(); toast('Moved to Deleted') });
   }
   if (!dlg.open) dlg.showModal();
 }

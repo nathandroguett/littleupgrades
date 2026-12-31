@@ -20,6 +20,7 @@ async function live() {
     logout: () => db.auth.signOut(),
     async jobs() { return ok(await db.from('jobs').select('*').order('created_at', { ascending: false }).limit(1000)) },
     async saveJob(j) { const { created_at, updated_at, ...row } = j; return ok(await db.from('jobs').upsert(row).select().single()) },
+    async binJob(id, on) { ok(await db.from('jobs').update({ deleted_at: on ? new Date().toISOString() : null }).eq('id', id)) },
     async removeJob(id) { ok(await db.from('jobs').delete().eq('id', id)) },
     async emails(job) { return ok(await db.from('emails').select('*').eq('job_id', job).order('sent_at', { ascending: false })) },
     async send(mail) {
