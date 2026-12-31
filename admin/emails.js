@@ -1,7 +1,7 @@
 // Services, prices and client emails. What you preview is what the client gets.
 export const SERVICES = [
   { id: 'receptionist', name: '24/7 receptionist', colour: '#FFC928', ink: '#2D1B4E',
-    options: [{ id: 'recep', name: '24/7 AI receptionist', setup: 399, month: 199 }],
+    options: [{ id: 'recep', name: '24/7 AI receptionist', setup: 199, month: 199 }],
     stages: ['new', 'pay', 'doing', 'live', 'ended'], doing: 'Setting up',
     steps: ['Payment received', 'Business details received', 'Receptionist made with their business details', 'Phone number bought', 'AI Bridge connected', 'Test calls passed', 'Client’s number forwarded', 'First real message reached the client'] },
   { id: 'videos', name: 'Videos', colour: '#79E3CB', ink: '#2D1B4E', thing: 'video',
@@ -57,7 +57,7 @@ export const EMAILS = [
       rows: o.setup ? [['Set-up, once', money(o.setup)], ['First month', money(o.month)], ['To pay today', money(firstBill(o)), 1], ['Then each month', money(o.month)]]
         : o.month ? [[o.name, money(o.month) + ' a month', 1]] : [[o.name, money(o.price), 1]],
       button: o.month ? 'Sign up and pay' : `Pay ${money(o.price)}`,
-      after: [o.id === 'recep' ? 'Each month includes 200 minutes of calls. Extra minutes are 60c each and billed separately.' : o.month ? 'You’ll get a fresh design each month, as a print-ready PDF and an image to post online.' : ROUNDS, ...(o.month ? [CANCEL] : []), 'Prices are in Australian dollars, with no GST to add. Once you’ve paid, we’ll email you about the next step.'],
+      after: [o.id === 'recep' ? 'Each month includes 200 minutes of calls. Extra minutes are 60c each and billed separately. 1300 numbers cost extra.' : o.month ? 'You’ll get a fresh design each month, as a print-ready PDF and an image to post online.' : ROUNDS, ...(o.month ? [CANCEL] : []), 'Prices are in Australian dollars, with no GST to add. Once you’ve paid, we’ll email you about the next step.'],
     }) },
   { id: 'details', name: 'Payment received, what we need', next: 'doing',
     make: s => ({ subject: 'Thanks, we’ve got your payment. Here’s what we need', head: 'Thanks, you’re all booked in',
