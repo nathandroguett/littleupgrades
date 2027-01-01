@@ -1,6 +1,6 @@
-import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=643e65cb';
-import { store, isDemo } from './data.js?v=643e65cb';
-import { FIELDS, GUIDE, LATER, instructions, greetingFor, phone, showPhone } from './receptionist.js?v=643e65cb';
+import { SERVICES, service, option, stagesOf, stageName, priceText, firstBill, money, emailsFor, buildEmail, safeLink, esc } from './emails.js?v=dd8d10c8';
+import { store, isDemo } from './data.js?v=dd8d10c8';
+import { FIELDS, GUIDE, LATER, instructions, greetingFor, phone, showPhone } from './receptionist.js?v=dd8d10c8';
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg'), info = $('#info');
 let jobs = [], gone = [], enqs = [], recs = [], links = {}, tab = 'jobs', draft = null, find = '', logo;
 const shut = ['done', 'ended'], openJobs = () => jobs.filter(j => !shut.includes(j.stage));

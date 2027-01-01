@@ -1,7 +1,7 @@
 // Services, prices and client emails. What you preview is what the client gets.
 export const SERVICES = [
   { id: 'receptionist', name: '24/7 receptionist', colour: '#FFC928', ink: '#2D1B4E',
-    options: [{ id: 'recep', name: '24/7 AI receptionist', setup: 199, month: 199 }],
+    options: [{ id: 'recep', name: '24/7 AI receptionist', setup: 199, month: 199 }, { id: 'recep1300', name: '24/7 AI receptionist with a standard 1300 number', setup: 199, number: 79, month: 199 }],
     stages: ['new', 'pay', 'doing', 'live', 'ended'], doing: 'Setting up',
     steps: ['Payment received', 'Business details received', 'Receptionist made with their business details', 'Phone number bought', 'AI Bridge connected', 'Test calls passed', 'Client’s number forwarded', 'First real message reached the client'] },
   { id: 'videos', name: 'Videos', colour: '#79E3CB', ink: '#2D1B4E', thing: 'video',
@@ -30,8 +30,8 @@ export const stageName = (s, k) => ({ new: 'New', pay: 'Waiting for payment', do
 export const service = id => SERVICES.find(s => s.id === id);
 export const option = (s, id) => s.options.find(o => o.id === id) || s.options[0];
 export const money = n => '$' + Number(n).toLocaleString('en-AU');
-export const priceText = o => o.setup ? `${money(o.setup)} set-up, then ${money(o.month)} a month` : o.month ? `${money(o.month)} a month` : money(o.price);
-export const firstBill = o => (o.setup || 0) + (o.month || 0) + (o.price || 0);
+export const priceText = o => o.setup ? `${money(o.setup)} set-up${o.number ? `, ${money(o.number)} for the number` : ''}, then ${money(o.month)} a month` : o.month ? `${money(o.month)} a month` : money(o.price);
+export const firstBill = o => (o.setup || 0) + (o.number || 0) + (o.month || 0) + (o.price || 0);
 
 const NEEDS = {
   receptionist: ['How you’d like calls answered, including your business name', 'Your opening hours', 'Your services, and any prices you’re happy for callers to hear', 'The questions callers ask most, with your answers', 'What counts as urgent, and what callers should do', 'Anything it should always ask callers, or never say', 'The email address for your messages', 'Your current phone number and who your phone provider is'],
@@ -51,13 +51,13 @@ const is = s => s.plural ? 'are' : 'is';
 export const EMAILS = [
   { id: 'signup', name: 'Sign-up and payment', need: ['link'], next: 'pay',
     make: (s, o) => ({
-      subject: o.month ? `Your ${o.id === 'recep' ? 'AI receptionist' : 'monthly specials poster'} sign-up` : `Let’s get your ${s.thing} started`,
+      subject: o.month ? `Your ${o.setup ? 'AI receptionist' : 'monthly specials poster'} sign-up` : `Let’s get your ${s.thing} started`,
       head: o.month ? 'You’re one step away' : `Let’s get your ${s.thing} started`,
       text: [`Thanks for choosing Little Upgrades. Here’s what you’re getting and what it costs.`],
-      rows: o.setup ? [['Set-up, once', money(o.setup)], ['First month', money(o.month)], ['To pay today', money(firstBill(o)), 1], ['Then each month', money(o.month)]]
+      rows: o.setup ? [['Set-up, once', money(o.setup)], ...(o.number ? [['Standard 1300 number, once', money(o.number)]] : []), ['First month', money(o.month)], ['To pay today', money(firstBill(o)), 1], ['Then each month', money(o.month)]]
         : o.month ? [[o.name, money(o.month) + ' a month', 1]] : [[o.name, money(o.price), 1]],
       button: o.month ? 'Sign up and pay' : `Pay ${money(o.price)}`,
-      after: [o.id === 'recep' ? 'Each month includes 200 minutes of calls. Extra minutes are 60c each and billed separately. 1300 numbers cost extra.' : o.month ? 'You’ll get a fresh design each month, as a print-ready PDF and an image to post online.' : ROUNDS, ...(o.month ? [CANCEL] : []), 'Prices are in Australian dollars, with no GST to add. Once you’ve paid, we’ll email you about the next step.'],
+      after: [o.setup ? 'Each month includes 200 minutes of calls. Extra minutes are 60c each and billed separately.' : o.month ? 'You’ll get a fresh design each month, as a print-ready PDF and an image to post online.' : ROUNDS, ...(o.month ? [CANCEL] : []), 'Prices are in Australian dollars, with no GST to add. Once you’ve paid, we’ll email you about the next step.'],
     }) },
   { id: 'details', name: 'Payment received, what we need', next: 'doing',
     make: s => ({ subject: 'Thanks, we’ve got your payment. Here’s what we need', head: 'Thanks, you’re all booked in',
